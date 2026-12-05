@@ -1,0 +1,70 @@
+{
+  "type": "collection",
+  "version": 1,
+  "name": "Security & monitoring",
+  "description": "Watch over your network, your cameras and your server itself. Pick whatever combination of these fits your home.",
+  "groups": [
+    {
+      "id": "network-filtering",
+      "type": "single",
+      "optional": true,
+      "title": "Network-wide ad & tracker blocking",
+      "description": "Blocks ads and trackers for every device on your network at the DNS level. Both fix the same port, so pick one.",
+      "options": [
+        { "app": "adguard-home", "summary": "A modern interface with built-in filtering lists" },
+        { "app": "pihole", "summary": "The long-standing classic" }
+      ]
+    },
+    {
+      "id": "passwords",
+      "type": "multiple",
+      "title": "Password manager",
+      "options": [{ "app": "vaultwarden", "summary": "Stores and syncs your passwords, Bitwarden-compatible" }]
+    },
+    {
+      "id": "sign-in",
+      "type": "multiple",
+      "optional": true,
+      "title": "Single sign-on",
+      "description": "One login for every app that supports it, instead of a separate password for each.",
+      "options": [{ "app": "authentik", "summary": "Identity provider other apps can sign in through" }]
+    },
+    {
+      "id": "cameras",
+      "type": "multiple",
+      "optional": true,
+      "title": "Security cameras",
+      "description": "Needs cameras of your own to point these at.",
+      "options": [
+        { "app": "frigate", "summary": "AI object detection and recording, run locally" },
+        { "app": "scrypted", "summary": "Bridges your cameras to HomeKit, Google Home and more" },
+        { "app": "unifi-protect-backup", "summary": "Backs up footage from an existing UniFi Protect system" }
+      ]
+    },
+    {
+      "id": "monitoring",
+      "type": "multiple",
+      "title": "Server monitoring",
+      "description": "Keep an eye on uptime, storage health, container logs and UPS power.",
+      "options": [
+        { "app": "uptime-kuma", "summary": "Uptime and status checks for anything with a URL or port", "default": true },
+        { "app": "scrutiny", "summary": "Disk health via S.M.A.R.T., with a warning before a drive fails", "default": true },
+        { "app": "dozzle", "summary": "Live container logs in your browser" },
+        { "app": "portracker", "summary": "Shows which ports each container is actually using" },
+        { "app": "peanut", "summary": "UPS battery status and monitoring, via Network UPS Tools" },
+        { "app": "gatus", "summary": "A status page that watches other installed apps and shows them as up or down" },
+        { "app": "beszel-hub", "summary": "A dashboard for CPU, memory, disk and network stats from every server's Agent", "default": true },
+        { "app": "beszel-agent", "summary": "Reports this server's own stats to a Beszel Hub - pairs automatically when both are picked", "default": true },
+        { "app": "ntfy", "summary": "Push notifications other apps' alerts (uptime, disk health, UPS) can send to your phone" }
+      ]
+    },
+    {
+      "id": "dashboard",
+      "type": "multiple",
+      "optional": true,
+      "title": "Dashboard",
+      "description": "A landing page that links to everything else you've installed.",
+      "options": [{ "app": "homepage", "summary": "Detects other installed apps and adds them automatically, with live status widgets" }]
+    }
+  ]
+}
