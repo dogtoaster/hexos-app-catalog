@@ -47,14 +47,14 @@
       "title": "Server monitoring",
       "description": "Keep an eye on uptime, storage health, container logs and UPS power.",
       "options": [
-        { "app": "uptime-kuma", "summary": "Uptime and status checks for anything with a URL or port", "default": true },
+        { "app": "uptime-kuma", "summary": "Uptime and status checks for anything with a URL or port" },
         { "app": "scrutiny", "summary": "Disk health via S.M.A.R.T., with a warning before a drive fails", "default": true },
         { "app": "dozzle", "summary": "Live container logs in your browser" },
         { "app": "portracker", "summary": "Shows which ports each container is actually using" },
         { "app": "peanut", "summary": "UPS battery status and monitoring, via Network UPS Tools" },
         { "app": "gatus", "summary": "A status page that watches other installed apps and shows them as up or down" },
-        { "app": "beszel-hub", "summary": "A dashboard for CPU, memory, disk and network stats from every server's Agent", "default": true },
-        { "app": "beszel-agent", "summary": "Reports this server's own stats to a Beszel Hub - pairs automatically when both are picked", "default": true },
+        { "app": "beszel-hub", "summary": "A dashboard for CPU, memory, disk and network stats from every server's Agent" },
+        { "app": "beszel-agent", "summary": "Reports this server's own stats to a Beszel Hub - pairs automatically when both are picked" },
         { "app": "ntfy", "summary": "Push notifications other apps' alerts (uptime, disk health, UPS) can send to your phone" }
       ]
     },
