@@ -593,6 +593,10 @@ export async function run(ctx: HookContext) {
   const parsedColumns = typeof rawColumns === "string" ? Number(rawColumns) : rawColumns;
   const maxColumns = typeof parsedColumns === "number" && Number.isFinite(parsedColumns) && parsedColumns >= 1 ? Math.floor(parsedColumns) : DEFAULT_MAX_COLUMNS;
 
+  // Off, a category just gets the max column count as-is, lonely last row and all.
+  const rawBalance = ctx.getInput<boolean | string | undefined>("balance_rows");
+  const balanceRows = typeof rawBalance === "string" ? rawBalance !== "false" : (rawBalance ?? true);
+
   const settingsPath = `${config.localPath}/settings.yaml`;
   const existingSettings = existsSync(settingsPath) ? readFileSync(settingsPath, "utf-8") : "";
   const ownSettings = withoutMarkedBlock(existingSettings);
@@ -601,7 +605,7 @@ export async function run(ctx: HookContext) {
     : spliceBlock(
         existingSettings,
         `${START_MARKER}\nlayout:\n${categories
-          .map((c) => `  ${quote(c)}:\n    style: row\n    columns: ${balancedColumns(byCategory.get(c)!.length, maxColumns)}`)
+          .map((c) => `  ${quote(c)}:\n    style: row\n    columns: ${balanceRows ? balancedColumns(byCategory.get(c)!.length, maxColumns) : maxColumns}`)
           .join("\n")}\n${END_MARKER}\n`,
       );
   if (updatedSettings !== existingSettings) writeFileSync(settingsPath, updatedSettings, { mode: 0o640 });

@@ -212,6 +212,43 @@ describe("Homepage's Detect installed apps action", () => {
     expect(mediaBlock).toContain("columns: 3");
   });
 
+  test("balance_rows off uses the max column count as-is, lonely last row and all", async () => {
+    const dir = tempDir("homepage-config-");
+    await run(
+      ctxWith(
+        dir,
+        {
+          plex: "http://10.0.0.5:32400",
+          sonarr: "http://10.0.0.5:8989",
+          radarr: "http://10.0.0.5:7878",
+          bazarr: "http://10.0.0.5:6767",
+          lidarr: "http://10.0.0.5:8686",
+        },
+        undefined,
+        { balance_rows: false },
+      ),
+    );
+    const settings = readFileSync(`${dir}/settings.yaml`, "utf-8");
+    const mediaBlock = settings.slice(settings.indexOf('"Media":'));
+    expect(mediaBlock).toContain("columns: 4");
+  });
+
+  test("balance_rows is on by default", async () => {
+    const dir = tempDir("homepage-config-");
+    await run(
+      ctxWith(dir, {
+        plex: "http://10.0.0.5:32400",
+        sonarr: "http://10.0.0.5:8989",
+        radarr: "http://10.0.0.5:7878",
+        bazarr: "http://10.0.0.5:6767",
+        lidarr: "http://10.0.0.5:8686",
+      }),
+    );
+    const settings = readFileSync(`${dir}/settings.yaml`, "utf-8");
+    const mediaBlock = settings.slice(settings.indexOf('"Media":'));
+    expect(mediaBlock).toContain("columns: 3");
+  });
+
   test("leaves the owner's own layout key alone, and doesn't add a second one", async () => {
     const dir = tempDir("homepage-config-");
     writeFileSync(`${dir}/settings.yaml`, "theme: dark\nlayout:\n  Custom:\n    style: row\n");

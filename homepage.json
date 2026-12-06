@@ -70,11 +70,23 @@
           "id": "max_columns",
           "question": {
             "question": "Max tiles per row",
-            "description": "How many app tiles sit side by side in each category row before wrapping to a new line, at most. A category with too few tiles to fill a row evenly uses fewer columns instead of leaving one tile alone on its own line.",
+            "description": "How many app tiles sit side by side in each category row before wrapping to a new line, at most.",
             "type": "number",
             "key": "max_columns",
             "required": false,
             "default": 4
+          }
+        },
+        {
+          "type": "question",
+          "id": "balance_rows",
+          "question": {
+            "question": "Balance rows below the max",
+            "description": "When a category doesn't have enough tiles to fill a row evenly, use fewer columns so the last row isn't a single tile by itself (e.g. 5 tiles at a max of 4 becomes 3 + 2 instead of 4 + 1). Turn off to always use the max column count as-is.",
+            "type": "boolean",
+            "key": "balance_rows",
+            "required": false,
+            "default": true
           }
         }
       ]
