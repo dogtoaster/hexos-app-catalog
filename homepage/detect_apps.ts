@@ -524,33 +524,20 @@ function widgetLines(app: { id: string; url: string }, authToken: string | undef
   return `\n        # Homepage supports a native widget for this app - uncomment and fill in your own credentials:\n        # widget:\n${lines.map((l) => `        #   ${l}`).join("\n")}`;
 }
 
-/**
- * Homepage reads exactly one services.yaml, with no merge/include mechanism and no YAML parser
- * available in this sandboxed script, so this can't safely parse-and-merge arbitrary existing
- * content the way a real YAML library would. Instead it splices a plain marker-delimited block:
- * replaces everything between START_MARKER and END_MARKER if present, or appends a new block if
- * not, so anything the owner wrote outside those markers is never touched.
- */
-export async function run(ctx: HookContext) {
-  await ctx.registerCheckpoints([{ id: "scan", message: "Looking for other installed apps" }]);
+type FoundApp = { id: string; name: string; url: string };
 
-  const config = configMount(ctx.mounts);
-  if (!config) ctx.fail("HexOS couldn't find Homepage's config folder");
-
-  const found: { id: string; name: string; url: string }[] = [];
+/** Shared by both hooks below: probes every known candidate id and groups whatever answers into categories. */
+async function scanInstalledApps(ctx: HookContext) {
+  const found: FoundApp[] = [];
   for (const [id, name] of CANDIDATES) {
     const url = await ctx.getInstalledAppUrl(id).catch(() => null);
     if (url) found.push({ id, name, url });
   }
-
-  if (found.length === 0) {
-    await ctx.skipCheckpoint("scan", "No other apps found yet to add");
-    return;
-  }
+  if (found.length === 0) return undefined;
 
   const authToken = found.some((a) => a.id === "authentik") ? await authentikToken(ctx) : undefined;
 
-  const byCategory = new Map<string, typeof found>();
+  const byCategory = new Map<string, FoundApp[]>();
   for (const app of found) {
     const category = CATEGORY[app.id] ?? DEFAULT_CATEGORY;
     const list = byCategory.get(category) ?? [];
@@ -559,7 +546,12 @@ export async function run(ctx: HookContext) {
   }
   const categories = [...byCategory.keys()].sort((a, b) => a.localeCompare(b));
 
-  const groups = categories
+  return { found, authToken, byCategory, categories };
+}
+
+/** The services.yaml group blocks ("- Category:" followed by its apps), shared by both hooks below. */
+function buildServiceGroups(categories: string[], byCategory: Map<string, FoundApp[]>, authToken: string | undefined): string {
+  return categories
     .map((category) => {
       const services = byCategory
         .get(category)!
@@ -573,7 +565,58 @@ export async function run(ctx: HookContext) {
       return `- ${quote(category)}:\n${services}`;
     })
     .join("");
+}
 
+/** The settings.yaml layout lines (one "Category: {style: row, columns: N}" per category), shared below. */
+function buildLayoutLines(categories: string[], byCategory: Map<string, FoundApp[]>, maxColumns: number, balanceRows: boolean): string {
+  return categories
+    .map((c) => `  ${quote(c)}:\n    style: row\n    columns: ${balanceRows ? balancedColumns(byCategory.get(c)!.length, maxColumns) : maxColumns}`)
+    .join("\n");
+}
+
+/** Shifts every non-empty line of a block by extra spaces of indentation - used to nest a block under a parent key. */
+function indentBlock(text: string, spaces: number): string {
+  const pad = " ".repeat(spaces);
+  return text
+    .split("\n")
+    .map((line) => (line.length > 0 ? `${pad}${line}` : line))
+    .join("\n");
+}
+
+/** Reads the "max_columns" input, falling back to the default when it's missing or not a usable number. */
+function readMaxColumns(ctx: HookContext): number {
+  const rawColumns = ctx.getInput<number | string | undefined>("max_columns");
+  const parsedColumns = typeof rawColumns === "string" ? Number(rawColumns) : rawColumns;
+  return typeof parsedColumns === "number" && Number.isFinite(parsedColumns) && parsedColumns >= 1 ? Math.floor(parsedColumns) : DEFAULT_MAX_COLUMNS;
+}
+
+/** Reads the "balance_rows" input, defaulting to on. */
+function readBalanceRows(ctx: HookContext): boolean {
+  const rawBalance = ctx.getInput<boolean | string | undefined>("balance_rows");
+  return typeof rawBalance === "string" ? rawBalance !== "false" : (rawBalance ?? true);
+}
+
+/**
+ * Homepage reads exactly one services.yaml, with no merge/include mechanism and no YAML parser
+ * available in this sandboxed script, so this can't safely parse-and-merge arbitrary existing
+ * content the way a real YAML library would. Instead it splices a plain marker-delimited block:
+ * replaces everything between START_MARKER and END_MARKER if present, or appends a new block if
+ * not, so anything the owner wrote outside those markers is never touched.
+ */
+export async function run(ctx: HookContext) {
+  await ctx.registerCheckpoints([{ id: "scan", message: "Looking for other installed apps" }]);
+
+  const config = configMount(ctx.mounts);
+  if (!config) ctx.fail("HexOS couldn't find Homepage's config folder");
+
+  const scan = await scanInstalledApps(ctx);
+  if (!scan) {
+    await ctx.skipCheckpoint("scan", "No other apps found yet to add");
+    return;
+  }
+  const { found, authToken, byCategory, categories } = scan;
+
+  const groups = buildServiceGroups(categories, byCategory, authToken);
   const block = `${START_MARKER}\n${groups}${END_MARKER}\n`;
 
   const path = `${config.localPath}/services.yaml`;
@@ -589,28 +632,75 @@ export async function run(ctx: HookContext) {
   // needs its own top-level "layout" key, so if the owner already has one of their own (for other
   // groups, tabs, icons...) this backs off entirely rather than risk a second "layout" key, which
   // YAML doesn't allow two of in one mapping.
-  const rawColumns = ctx.getInput<number | string | undefined>("max_columns");
-  const parsedColumns = typeof rawColumns === "string" ? Number(rawColumns) : rawColumns;
-  const maxColumns = typeof parsedColumns === "number" && Number.isFinite(parsedColumns) && parsedColumns >= 1 ? Math.floor(parsedColumns) : DEFAULT_MAX_COLUMNS;
-
-  // Off, a category just gets the max column count as-is, lonely last row and all.
-  const rawBalance = ctx.getInput<boolean | string | undefined>("balance_rows");
-  const balanceRows = typeof rawBalance === "string" ? rawBalance !== "false" : (rawBalance ?? true);
+  const maxColumns = readMaxColumns(ctx);
+  const balanceRows = readBalanceRows(ctx);
 
   const settingsPath = `${config.localPath}/settings.yaml`;
   const existingSettings = existsSync(settingsPath) ? readFileSync(settingsPath, "utf-8") : "";
   const ownSettings = withoutMarkedBlock(existingSettings);
   const updatedSettings = /^layout:/m.test(ownSettings)
     ? ownSettings
-    : spliceBlock(
-        existingSettings,
-        `${START_MARKER}\nlayout:\n${categories
-          .map((c) => `  ${quote(c)}:\n    style: row\n    columns: ${balanceRows ? balancedColumns(byCategory.get(c)!.length, maxColumns) : maxColumns}`)
-          .join("\n")}\n${END_MARKER}\n`,
-      );
+    : spliceBlock(existingSettings, `${START_MARKER}\nlayout:\n${buildLayoutLines(categories, byCategory, maxColumns, balanceRows)}\n${END_MARKER}\n`);
   if (updatedSettings !== existingSettings) writeFileSync(settingsPath, updatedSettings, { mode: 0o640 });
 
   const names = found.map((a) => a.name).join(", ");
   ctx.log(`Added ${found.length} detected app(s) to Homepage: ${names}`);
   await ctx.emitCheckpoint("scan", `Found and added ${found.length} app(s): ${names}`);
+}
+
+const EXPORT_FILE = "export_for_other_servers.yaml";
+
+/**
+ * A second server has no way to reach back into this one's HexOS to pull its app list, so this
+ * writes a plain file an owner can open (e.g. through this app's own config share) and copy by
+ * hand into another HexOS server's services.yaml and settings.yaml. Everything is nested one level
+ * deeper, under a group named for this server (Homepage's services.yaml and layout block both
+ * support nested groups - gethomepage.dev/configs/services/#nested-groups), so pasting it in can't
+ * collide with that other server's own categories. Always overwrites the file wholesale - unlike
+ * services.yaml/settings.yaml, nothing else ever writes to it, so there's no owner content to
+ * preserve around a marked block.
+ */
+export async function exportForOtherServers(ctx: HookContext) {
+  await ctx.registerCheckpoints([{ id: "export", message: "Collecting this server's apps to export" }]);
+
+  const config = configMount(ctx.mounts);
+  if (!config) ctx.fail("HexOS couldn't find Homepage's config folder");
+
+  const scan = await scanInstalledApps(ctx);
+  if (!scan) {
+    await ctx.skipCheckpoint("export", "No other apps found yet to export");
+    return;
+  }
+  const { found, authToken, byCategory, categories } = scan;
+
+  const rawName = ctx.getInput<string | undefined>("server_name");
+  const serverName = typeof rawName === "string" && rawName.trim().length > 0 ? rawName.trim() : "This server";
+
+  const maxColumns = readMaxColumns(ctx);
+  const balanceRows = readBalanceRows(ctx);
+
+  const nestedServices = `- ${quote(serverName)}:\n${indentBlock(buildServiceGroups(categories, byCategory, authToken), 4)}`;
+  const nestedLayout = `layout:\n  ${quote(serverName)}:\n${indentBlock(buildLayoutLines(categories, byCategory, maxColumns, balanceRows), 2)}`;
+
+  const contents = [
+    `# Copy the services.yaml section below into another HexOS server's own Homepage services.yaml,`,
+    `# and the settings.yaml section into its settings.yaml - anywhere at the top level works, inside`,
+    `# or outside that server's own HexOS-marked block. Everything here nests under "${serverName}"`,
+    `# so it won't collide with that server's own categories.`,
+    `# Regenerating this file (re-running this action) always overwrites it completely.`,
+    ``,
+    `# --- services.yaml ---`,
+    nestedServices,
+    ``,
+    `# --- settings.yaml ---`,
+    nestedLayout,
+    ``,
+  ].join("\n");
+
+  mkdirSync(config.localPath, { recursive: true });
+  writeFileSync(`${config.localPath}/${EXPORT_FILE}`, contents, { mode: 0o640 });
+
+  const names = found.map((a) => a.name).join(", ");
+  ctx.log(`Exported ${found.length} detected app(s) under "${serverName}" to ${EXPORT_FILE}: ${names}`);
+  await ctx.emitCheckpoint("export", `Wrote ${found.length} app(s) to ${EXPORT_FILE}, nested under "${serverName}"`);
 }

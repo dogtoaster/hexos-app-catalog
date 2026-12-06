@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ContextMount, HookContext } from "./hook_context";
-import { run } from "../homepage/detect_apps";
+import { exportForOtherServers, run } from "../homepage/detect_apps";
 
 // Homepage reads exactly one services.yaml, with no merge/include mechanism and no YAML parser
 // available in this sandboxed script, so this splices a plain marker-delimited block instead of
@@ -267,5 +267,50 @@ describe("Homepage's Detect installed apps action", () => {
     await run(ctxWith(dir, { plex: "http://10.0.0.5:32400" }));
     const settings = readFileSync(`${dir}/settings.yaml`, "utf-8");
     expect(settings).toBe("theme: dark\nlayout:\n  Custom:\n    style: row\n");
+  });
+});
+
+describe("Homepage's Export for another server action", () => {
+  test("nests this server's apps and categories under the given server name, in both sections", async () => {
+    const dir = tempDir("homepage-config-");
+    await exportForOtherServers(ctxWith(dir, { plex: "http://10.0.0.5:32400", sonarr: "http://10.0.0.5:8989" }, undefined, { server_name: "Living Room" }));
+    const content = readFileSync(`${dir}/export_for_other_servers.yaml`, "utf-8");
+
+    expect(content).toContain('- "Living Room":');
+    expect(content).toContain('    - "Media":');
+    expect(content).toContain('        - "Plex":');
+    expect(content).toContain('            href: "http://10.0.0.5:32400"');
+
+    expect(content).toContain('layout:\n  "Living Room":');
+    expect(content).toContain('    "Media":\n      style: row');
+
+    // doesn't touch the real services.yaml/settings.yaml the other hook manages
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(`${dir}/services.yaml`)).toBe(false);
+    expect(existsSync(`${dir}/settings.yaml`)).toBe(false);
+  });
+
+  test("falls back to a generic name when no server name is given", async () => {
+    const dir = tempDir("homepage-config-");
+    await exportForOtherServers(ctxWith(dir, { plex: "http://10.0.0.5:32400" }));
+    const content = readFileSync(`${dir}/export_for_other_servers.yaml`, "utf-8");
+    expect(content).toContain('- "This server":');
+  });
+
+  test("re-running overwrites the file wholesale rather than appending", async () => {
+    const dir = tempDir("homepage-config-");
+    await exportForOtherServers(ctxWith(dir, { plex: "http://10.0.0.5:32400" }, undefined, { server_name: "Office" }));
+    await exportForOtherServers(ctxWith(dir, { sonarr: "http://10.0.0.5:8989" }, undefined, { server_name: "Office" }));
+    const content = readFileSync(`${dir}/export_for_other_servers.yaml`, "utf-8");
+    expect(content).not.toContain('"Plex"');
+    expect(content).toContain('"Sonarr"');
+    expect(content.split('- "Office":').length - 1).toBe(1);
+  });
+
+  test("no apps found skips cleanly without creating the export file", async () => {
+    const dir = tempDir("homepage-config-");
+    await exportForOtherServers(ctxWith(dir, {}, undefined, { server_name: "Office" }));
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(`${dir}/export_for_other_servers.yaml`)).toBe(false);
   });
 });
