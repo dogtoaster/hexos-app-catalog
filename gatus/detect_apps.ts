@@ -4,10 +4,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import type { ContextMount, HookContext } from "../_lib/hook_context";
 
 /**
- * Apps in this catalog worth checking for and monitoring automatically.
- * There's no way to list every installed app, only to probe known ids one at a time
- * (ctx.getInstalledAppUrl), so this list has to be maintained by hand as the catalog grows.
+ * Apps in this catalog worth checking for and monitoring automatically. Generated from
+ * _lib/detected_apps_catalog.ts - the single source of truth shared with homepage/detect_apps.ts
+ * - by `bun _lib/generate_detected_apps.ts`. Edit that file and regenerate, don't hand-edit this list.
  */
+// --- generated:candidates:start (from _lib/detected_apps_catalog.ts via `bun _lib/generate_detected_apps.ts` - do not hand-edit) ---
 const CANDIDATES: [id: string, name: string][] = [
   ["actual-budget", "Actual Budget"],
   ["adguard-home", "AdGuard Home"],
@@ -15,6 +16,7 @@ const CANDIDATES: [id: string, name: string][] = [
   ["anything-llm", "AnythingLLM"],
   ["ark-survival-evolved", "ARK: Survival Evolved"],
   ["audiobookshelf", "Audiobookshelf"],
+  ["authentik", "Authentik"],
   ["bazarr", "Bazarr"],
   ["bentopdf", "BentoPDF"],
   ["bindarr", "Bindarr"],
@@ -121,25 +123,30 @@ const CANDIDATES: [id: string, name: string][] = [
   ["trilium-notes", "Trilium Notes"],
   ["unifi-protect-backup", "UniFi Protect Backup"],
   ["uptime-kuma", "Uptime Kuma"],
+  ["v-rising", "V Rising"],
   ["valheim", "Valheim"],
   ["vaultwarden", "Vaultwarden"],
   ["vikunja", "Vikunja"],
-  ["v-rising", "V Rising"],
   ["warracker", "Warracker"],
   ["wiki-js", "Wiki.js"],
   ["windrose", "Windrose"],
 ];
+// --- generated:candidates:end ---
 
 /**
  * These speak a raw protocol over their main port, not HTTP, so an HTTP request against
  * them would misreport a healthy server as down. Checked with a plain TCP connection instead.
- * Left out on purpose: ids whose main service is UDP-based (minecraft-bedrock, valheim,
- * palworld, factorio, rust, ark-survival-evolved, satisfactory-server, project-zomboid) --
- * a TCP connect to a UDP-only port fails even when the server is healthy, and Gatus's own
- * "[CONNECTED] == true" check on a udp:// endpoint only proves the local socket could send,
- * never that anything on the other end is listening, so neither check would be trustworthy.
+ * UDP-only ids (minecraft-bedrock, valheim, palworld, factorio, rust, ark-survival-evolved,
+ * satisfactory-server, project-zomboid, and the other dedicated game servers) are left out of
+ * this set too -- a TCP connect to a UDP-only port fails even when the server is healthy, and
+ * Gatus's own "[CONNECTED] == true" check on a udp:// endpoint only proves the local socket
+ * could send, never that anything on the other end is listening, so neither check would be
+ * trustworthy. Generated from _lib/detected_apps_catalog.ts (protocol: "tcp") the same way
+ * CANDIDATES above is - edit that file and regenerate, don't hand-edit this set.
  */
-const TCP_CANDIDATES = new Set(["minecraft", "terraria", "terraria-tshock", "tmodloader", "rust-desk", "rust-desk-relay"]);
+// --- generated:tcp-candidates:start (from _lib/detected_apps_catalog.ts via `bun _lib/generate_detected_apps.ts` - do not hand-edit) ---
+const TCP_CANDIDATES = new Set(["minecraft", "rust-desk", "rust-desk-relay", "terraria", "terraria-tshock", "tmodloader"]);
+// --- generated:tcp-candidates:end ---
 
 function dataMount(mounts: ContextMount[]): ContextMount | undefined {
   return mounts.find((m) => m.containerPath === "/app/data");
